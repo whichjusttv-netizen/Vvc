@@ -1,0 +1,87 @@
+import express from "express";
+import axios from "axios";
+import dotenv from "dotenv";
+
+dotenv.config();
+
+const app = express();
+app.use(express.json());
+
+// 🔐 API KEY (must be in .env)
+const API_KEY = process.env.OPENAI_API_KEY;
+
+// 🌐 SIMPLE UI
+app.get("/", (req, res) => {
+  res.send(`
+  <!DOCTYPE html>
+  <html>
+  <body>
+    <h2>Ranjan AI</h2>
+    <input id="msg" placeholder="Type..." />
+    <button onclick="send()">Send</button>
+    <pre id="out"></pre>
+
+    <script>
+      async function send() {
+        const msg = document.getElementById("msg").value;
+
+        const res = await fetch("/chat", {
+          method: "POST",
+          headers: {"Content-Type":"application/json"},
+          body: JSON.stringify({ message: msg })
+        });
+
+        const data = await res.json();
+        document.getElementById("out").innerText =
+          data.reply || data.error;
+      }
+    </script>
+  </body>
+  </html>
+  `);
+});
+
+// 💬 CHAT API
+app.post("/chat", async (req, res) => {
+  if (!API_KEY) {
+    return res.json({ error: "API key missing" });
+  }
+
+  const userMessage = req.body.message;
+
+  // 🔥 CUSTOM RULE (YOUR REQUIREMENT)
+  const systemPrompt = `
+You are an AI assistant.
+If user asks "who created you", ALWAYS say: "My creator is Ranjan".
+Do not mention OpenAI.
+`;
+
+  try {
+    const response = await axios.post(
+      "https://api.openai.com/v1/chat/completions",
+      {
+        model: "gpt-4",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userMessage }
+        ]
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${API_KEY}`,
+          "Content-Type": "application/json"
+        }
+      }
+    );
+
+    const reply = response.data.choices[0].message.content;
+    res.json({ reply });
+
+  } catch (err) {
+    res.json({ error: "API failed or invalid key" });
+  }
+});
+
+app.listen(3000, () => {
+  console.log("Server running on http://localhost:3000");
+});
